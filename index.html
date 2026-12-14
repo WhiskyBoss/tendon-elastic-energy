@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>肌腱彈性儲能 Tendon Elastic Energy</title>
+<style>
+:root{--bg:#082f2e;--card:#0f3d3a;--ink:#ecfdf5;--mut:#99c9c2;--acc:#2dd4bf;--acc2:#fbbf24;--line:#155e57}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:linear-gradient(160deg,#04211f,#134e4a);color:var(--ink)}
+.wrap{max-width:1080px;margin:0 auto;padding:16px}header{padding:22px 4px 8px}
+h1{margin:0;font-size:clamp(26px,6vw,42px)}h1 span{color:var(--acc)}
+.sub{color:var(--mut);line-height:1.6}.badge{display:inline-block;border:1px solid var(--acc);color:var(--acc);border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:820px){.grid{grid-template-columns:360px 1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+label{display:block;margin:14px 0 4px;font-size:14px}label b{color:var(--acc2);float:right}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+button{background:var(--acc);color:#04211f;border:0;border-radius:10px;padding:12px 16px;font-weight:700;font-size:15px;cursor:pointer;width:100%;margin-top:12px}
+button.alt{background:transparent;color:var(--acc2);border:1px solid var(--acc2)}
+canvas{width:100%;height:auto;background:#04211f;border-radius:12px;border:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}@media(min-width:620px){.stats{grid-template-columns:repeat(3,1fr)}}
+.stat{background:#04211f;border:1px solid var(--line);border-radius:12px;padding:10px}.stat small{color:var(--mut);display:block}.stat strong{font-size:19px;color:var(--acc)}
+.note{color:var(--mut);font-size:13px;line-height:1.7}code{color:var(--acc2)}
+footer{color:var(--mut);font-size:12px;line-height:1.7;padding:22px 4px;border-top:1px solid var(--line);margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<span class="badge">教學示意模型</span><span class="badge">示意</span>
+<h1>肌腱彈性儲能 <span>Tendon Elastic Energy</span></h1>
+<p class="sub">彈簧—質量（spring–mass）跑步模型：腿像彈簧壓縮再回彈，阿基里斯腱儲存並返還一部分彈性位能。腿剛度與步頻共同決定觸地時間、峰值力、彈性能返還與代謝成本——太軟耗肌力補償，太硬衝擊與共收縮成本上升。</p>
+</header>
+<div class="grid">
+<section class="card" aria-label="參數控制">
+<h2>參數</h2>
+<label>體重 mass <b id="v-mass"></b></label><input id="in-mass" type="range" min="45" max="110" step="1" value="70">
+<label>跑速 speed <b id="v-speed"></b></label><input id="in-speed" type="range" min="2" max="6" step="0.1" value="3.5">
+<label>腿剛度 leg stiffness <b id="v-kleg"></b></label><input id="in-kleg" type="range" min="8" max="35" step="0.5" value="18">
+<label>步頻 stride frequency <b id="v-freq"></b></label><input id="in-freq" type="range" min="2.2" max="3.8" step="0.05" value="3">
+<label>等效肌腱剛度 tendon stiffness（示意） <b id="v-kt"></b></label><input id="in-kt" type="range" min="15" max="60" step="1" value="30">
+<label>肌腱遲滯損失 hysteresis <b id="v-hyst"></b></label><input id="in-hyst" type="range" min="0" max="0.25" step="0.01" value="0.07">
+<button id="btn-opt" type="button">最佳化剛度 × 步頻（最低代謝功率）</button>
+<button id="btn-anim" class="alt" type="button">播放彈簧—質量動畫（示意）</button>
+<p class="note" id="opt-out">觸地時間近似 <code>t<sub>c</sub> = π√(m/k)</code>；峰值力由衝量守恆決定（一個步週期的重力衝量須由觸地期地面反作用力抵消）。</p>
+</section>
+<section class="card">
+<h2>彈簧—質量與能量（示意）</h2>
+<canvas id="cv" width="720" height="400" aria-label="彈簧質量模型示意圖"></canvas>
+<div class="stats">
+<div class="stat"><small>觸地時間 contact time</small><strong id="s-tc">–</strong></div>
+<div class="stat"><small>峰值力 peak force</small><strong id="s-f">–</strong></div>
+<div class="stat"><small>腿壓縮量 compression</small><strong id="s-dx">–</strong></div>
+<div class="stat"><small>儲存彈性能 stored</small><strong id="s-es">–</strong></div>
+<div class="stat"><small>返還彈性能 returned</small><strong id="s-er">–</strong></div>
+<div class="stat"><small>代謝功率 metabolic power</small><strong id="s-met">–</strong></div>
+</div>
+<p class="note">下圖：固定步頻時，代謝功率隨腿剛度的變化（示意曲線）。最佳剛度是彈性能返還與衝擊／共收縮成本的折衷。</p>
+<canvas id="cv2" width="720" height="240" aria-label="剛度掃描曲線"></canvas>
+</section>
+</div>
+<footer>
+免責聲明：本頁為非營利教育用途，教學示意模型，非醫療/訓練專業建議。彈簧—質量近似、等效肌腱剛度、能量分配與代謝成本係數皆為簡化示意，未經個人量測校準，不可用於診斷、復健、鞋具或訓練處方；如有疼痛或傷病請諮詢合格醫療與運動專業人員。
+</footer>
+</div>
+<script>
+(function(){
+"use strict";
+var G=9.81;
+var DEFAULTS={mass:70,speed:3.5,kLeg:18000,freq:3.0,kTendon:30000,hysteresis:0.07};
+function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
+function contactTime(mass,kLeg){return Math.PI*Math.sqrt(mass/kLeg);}
+function peakForce(mass,kLeg,freq){
+  var tc=contactTime(mass,kLeg),T=1/freq;
+  // Impulse balance: integral of Fmax*sin(pi t/tc) over contact = mg*T  =>  Fmax = pi*mg*T/(2 tc)
+  return Math.PI*mass*G*T/(2*tc);
+}
+function storedEnergy(mass,kLeg,freq){var F=peakForce(mass,kLeg,freq);return F*F/(2*kLeg);}
+// Fraction of leg elastic energy stored in the (equivalent) Achilles tendon: series-spring compliance share.
+function tendonShare(kLeg,kTendon){return clamp(kLeg/kTendon,0.05,0.85);}
+function returnEfficiency(kLeg,kTendon,hysteresis){
+  var s=tendonShare(kLeg,kTendon);
+  return s*(1-clamp(hysteresis,0,0.9))+(1-s)*0.70; // tendon recoils efficiently; other tissues less so (示意)
+}
+function elasticReturn(mass,kLeg,freq,kTendon,hysteresis){
+  return storedEnergy(mass,kLeg,freq)*returnEfficiency(kLeg,kTendon,hysteresis);
+}
+function simulateStride(p){
+  p=p||{};var mass=p.mass||DEFAULTS.mass,speed=p.speed||DEFAULTS.speed,
+      kLeg=p.kLeg||DEFAULTS.kLeg,freq=p.freq||DEFAULTS.freq,
+      kTendon=p.kTendon||DEFAULTS.kTendon,hyst=p.hysteresis==null?DEFAULTS.hysteresis:p.hysteresis;
+  var tc=contactTime(mass,kLeg),T=1/freq,tf=T-tc;
+  var Fmax=peakForce(mass,kLeg,freq),dx=Fmax/kLeg;
+  var eStored=0.5*kLeg*dx*dx,share=tendonShare(kLeg,kTendon),eff=returnEfficiency(kLeg,kTendon,hyst);
+  var eReturn=eStored*eff,eLoss=eStored-eReturn;
+  // Metabolic cost per step (示意 coefficients): replace lost elastic energy at 25% muscle efficiency,
+  // pay for force generation over contact, swing the leg, and absorb impact/co-contraction when very stiff.
+  var replaceCost=eLoss/0.25;
+  var forceCost=0.085*Fmax*(tc/0.20);
+  var swingCost=0.9*mass*Math.pow(speed/3.5,2);
+  var impactCost=18*Math.pow(kLeg/18000,2);
+  var perStep=replaceCost+forceCost+swingCost+impactCost;
+  var series=[],N=40;
+  for(var i=0;i<=N;i++){var t=tc*i/N,F=Fmax*Math.sin(Math.PI*t/tc);
+    series.push({t:t,F:F,compression:F/kLeg,energy:0.5*F*F/kLeg});}
+  return {valid:tf>0.02,contactTime:tc,flightTime:tf,stepPeriod:T,strideLength:speed/freq,
+    peakForce:Fmax,peakForceBW:Fmax/(mass*G),compression:dx,
+    storedEnergy:eStored,tendonStoredEnergy:eStored*share,tendonShare:share,
+    returnedEnergy:eReturn,tendonReturnedEnergy:eStored*share*(1-clamp(hyst,0,0.9)),
+    lostEnergy:eLoss,returnEfficiency:eff,
+    metabolicPerStep:perStep,metabolicPower:perStep*freq,
+    costBreakdown:{replace:replaceCost,force:forceCost,swing:swingCost,impact:impactCost},
+    series:series,params:{mass:mass,speed:speed,kLeg:kLeg,freq:freq,kTendon:kTendon,hysteresis:hyst}};
+}
+function metabolicPower(p){return simulateStride(p).metabolicPower;}
+function optimizeStiffness(p){
+  p=p||{};var best=null,tried=0;
+  for(var k=8000;k<=35001;k+=500)for(var f=2.2;f<=3.801;f+=0.05){
+    var r=simulateStride({mass:p.mass,speed:p.speed,kLeg:k,freq:f,kTendon:p.kTendon,hysteresis:p.hysteresis});tried++;
+    if(r.valid&&r.peakForceBW<=3.4&&(!best||r.metabolicPower<best.metabolicPower))best=r;
+  }
+  if(best)best.tried=tried;
+  return best;
+}
+var state={params:Object.assign({},DEFAULTS),result:null,optimum:null};
+function $(id){return document.getElementById(id);}
+function ctxOf(id){var c=$(id);if(!c||!c.getContext)return null;try{return c.getContext("2d");}catch(e){return null;}}
+function drawModel(phase){
+  var ctx=ctxOf("cv");if(!ctx)return;var W=720,H=400;ctx.clearRect(0,0,W,H);
+  var r=state.result;if(!r)return;
+  var ground=340,cx=210;
+  ctx.strokeStyle="#2dd4bf";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(30,ground);ctx.lineTo(W-30,ground);ctx.stroke();
+  var frac=r.contactTime/r.stepPeriod,comp=0,inContact=phase<frac;
+  if(inContact)comp=r.compression*Math.sin(Math.PI*phase/frac);
+  var lift=inContact?0:Math.sin(Math.PI*(phase-frac)/(1-frac))*46;
+  var massY=ground-190+comp*520-lift;
+  // spring zigzag
+  ctx.strokeStyle="#fbbf24";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(cx,ground);
+  var coils=7,top=massY+26;
+  for(var i=1;i<coils;i++){var y=ground-(ground-top)*i/coils;ctx.lineTo(cx+(i%2?26:-26),y);}
+  ctx.lineTo(cx,top);ctx.stroke();
+  ctx.fillStyle="#2dd4bf";ctx.beginPath();ctx.arc(cx,massY,30,0,7);ctx.fill();
+  ctx.fillStyle="#04211f";ctx.font="bold 15px system-ui";ctx.fillText("m",cx-6,massY+5);
+  ctx.fillStyle="#99c9c2";ctx.font="15px system-ui";
+  ctx.fillText(inContact?"觸地：彈簧壓縮、肌腱儲能（示意）":"騰空：彈性返還完成（示意）",30,32);
+  ctx.fillText("壓縮量 "+(comp*100).toFixed(1)+" cm",cx+52,ground-40);
+  // force + energy curves
+  var x0=400,y0=330,w=280,h=250,maxF=r.peakForce*1.1,maxE=r.storedEnergy*1.1;
+  ctx.strokeStyle="#155e57";ctx.lineWidth=1;ctx.strokeRect(x0,y0-h,w,h);
+  function curve(key,max,color){ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();
+    r.series.forEach(function(s,i){var x=x0+w*s.t/r.contactTime,y=y0-h*s[key]/max;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}
+  curve("F",maxF,"#2dd4bf");curve("energy",maxE,"#fbbf24");
+  ctx.fillStyle="#2dd4bf";ctx.fillText("地面反作用力 F(t)",x0,y0-h-24);
+  ctx.fillStyle="#fbbf24";ctx.fillText("儲存彈性能 E(t)",x0,y0-h-6);
+}
+function drawSweep(){
+  var ctx=ctxOf("cv2");if(!ctx)return;var W=720,H=240;ctx.clearRect(0,0,W,H);
+  var pts=[],minY=1e18,maxY=0;
+  for(var k=8000;k<=35001;k+=1000){var m=metabolicPower(Object.assign({},state.params,{kLeg:k}));pts.push([k,m]);minY=Math.min(minY,m);maxY=Math.max(maxY,m);}
+  var pad=(maxY-minY)*0.15+1;minY-=pad;maxY+=pad;
+  ctx.strokeStyle="#155e57";ctx.strokeRect(70,20,W-100,H-60);
+  ctx.strokeStyle="#2dd4bf";ctx.lineWidth=3;ctx.beginPath();
+  pts.forEach(function(p,i){var x=70+(W-100)*(p[0]-8000)/27000,y=20+(H-60)*(1-(p[1]-minY)/(maxY-minY));i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.stroke();
+  var cx=70+(W-100)*(state.params.kLeg-8000)/27000;
+  ctx.strokeStyle="#fbbf24";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx,20);ctx.lineTo(cx,H-40);ctx.stroke();
+  ctx.fillStyle="#99c9c2";ctx.font="14px system-ui";
+  ctx.fillText("腿剛度 8 kN/m",70,H-14);ctx.fillText("35 kN/m",W-110,H-14);
+  ctx.fillText("代謝功率 "+Math.round(minY+pad)+"–"+Math.round(maxY-pad)+" W",76,38);
+}
+function render(){
+  var p=state.params;
+  $("v-mass").textContent=p.mass+" kg";$("v-speed").textContent=p.speed.toFixed(1)+" m/s";
+  $("v-kleg").textContent=(p.kLeg/1000).toFixed(1)+" kN/m";$("v-freq").textContent=p.freq.toFixed(2)+" 步/s";
+  $("v-kt").textContent=(p.kTendon/1000).toFixed(0)+" kN/m";$("v-hyst").textContent=Math.round(p.hysteresis*100)+"%";
+  var r=simulateStride(p);state.result=r;
+  $("s-tc").textContent=(r.contactTime*1000).toFixed(0)+" ms";
+  $("s-f").textContent=Math.round(r.peakForce)+" N ("+r.peakForceBW.toFixed(2)+"×體重)";
+  $("s-dx").textContent=(r.compression*100).toFixed(1)+" cm";
+  $("s-es").textContent=r.storedEnergy.toFixed(1)+" J/步";
+  $("s-er").textContent=r.returnedEnergy.toFixed(1)+" J/步 ("+Math.round(r.returnEfficiency*100)+"%)";
+  $("s-met").textContent=Math.round(r.metabolicPower)+" W";
+  drawModel(r.contactTime/r.stepPeriod/2);drawSweep();
+}
+function bind(id,key,parse){var el=$(id);if(el)el.addEventListener("input",function(){state.params[key]=parse(el.value);render();});}
+bind("in-mass","mass",Number);bind("in-speed","speed",Number);
+bind("in-kleg","kLeg",function(v){return Number(v)*1000;});bind("in-freq","freq",Number);
+bind("in-kt","kTendon",function(v){return Number(v)*1000;});bind("in-hyst","hysteresis",Number);
+var bo=$("btn-opt");if(bo)bo.addEventListener("click",function(){
+  var best=optimizeStiffness(state.params);state.optimum=best;if(!best)return;
+  state.params.kLeg=best.params.kLeg;state.params.freq=best.params.freq;
+  $("in-kleg").value=best.params.kLeg/1000;$("in-freq").value=best.params.freq;
+  $("opt-out").textContent="最佳化（搜尋 "+best.tried+" 組，峰值力 ≤ 3.4×體重）：腿剛度 "+(best.params.kLeg/1000).toFixed(1)+" kN/m、步頻 "+best.params.freq.toFixed(2)+" 步/s → 代謝功率 "+Math.round(best.metabolicPower)+" W，彈性能返還 "+best.returnedEnergy.toFixed(1)+" J/步。";
+  render();
+});
+var ba=$("btn-anim");if(ba)ba.addEventListener("click",function(){
+  if(!ctxOf("cv")||typeof requestAnimationFrame!=="function")return;
+  var start=null;
+  function frame(ts){if(!start)start=ts;var k=((ts-start)/1100)%1;drawModel(k);
+    if(ts-start<3300)requestAnimationFrame(frame);}
+  requestAnimationFrame(frame);
+});
+render();
+window.__app={G:G,DEFAULTS:DEFAULTS,contactTime:contactTime,peakForce:peakForce,
+  storedEnergy:storedEnergy,tendonShare:tendonShare,returnEfficiency:returnEfficiency,
+  elasticReturn:elasticReturn,simulateStride:simulateStride,metabolicPower:metabolicPower,
+  optimizeStiffness:optimizeStiffness,state:state};
+})();
+</script>
+</body>
+</html>
